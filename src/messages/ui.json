@@ -55,7 +55,12 @@
     "article": {
       "readMore": "Read More",
       "viewFullArticle": "To view the full article, please download",
-      "downloadPdf": "Download PDF"
+      "downloadPdf": "Download PDF",
+      "fallbackNotice": "This article is not available in English yet. Showing the available version."
+    },
+    "fallback": {
+      "categoryNotice": "This category is not available in English yet. Showing the available version.",
+      "subcategoryNotice": "This section is not available in English yet. Showing the available version."
     }
   },
   "si-LK": {
@@ -114,7 +119,12 @@
     "article": {
       "readMore": "තවත් කියවන්න",
       "viewFullArticle": "සම්පූර්ණ ලිපිය නැරඹීමට, කරුණාකර බාගත කරන්න",
-      "downloadPdf": "PDF බාගත කරගන්න"
+      "downloadPdf": "PDF බාගත කරගන්න",
+      "fallbackNotice": "මෙම ලිපිය තවමත් සිංහලෙන් ලබා ගත නොහැක. පවතින අනුවාදය පෙන්වයි."
+    },
+    "fallback": {
+      "categoryNotice": "මෙම කාණ්ඩය තවමත් සිංහලෙන් ලබා ගත නොහැක. පවතින අනුවාදය පෙන්වයි.",
+      "subcategoryNotice": "මෙම කොටස තවමත් සිංහලෙන් ලබා ගත නොහැක. පවතින අනුවාදය පෙන්වයි."
     }
   }
 }
