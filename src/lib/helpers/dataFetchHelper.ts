@@ -1,10 +1,10 @@
 import { API_URL } from "@/config";
-import { defaultLocale, type Locale } from "@/config/i18n";
+import { defaultLocale, supportedLocales, type Locale } from "@/config/i18n";
 
 // Track which fallbacks have already been logged to avoid console spam
 const loggedFallbacks = new Set<string>();
 
-const mapLocaleForApi = (locale: Locale): string => {
+export const mapLocaleForApi = (locale: Locale): string => {
   // Map frontend locales to Strapi API locales
   const localeMap: Record<Locale, string> = {
     "en-US": "en",
@@ -13,10 +13,28 @@ const mapLocaleForApi = (locale: Locale): string => {
   return localeMap[locale] || locale;
 };
 
+export const isFallbackLocale = (
+  requestedLocale: Locale,
+  returnedApiLocale?: string | null
+): boolean => {
+  if (!returnedApiLocale) return false;
+  return returnedApiLocale !== mapLocaleForApi(requestedLocale);
+};
+
 const appendLocale = (path: string, locale: Locale) => {
   const apiLocale = mapLocaleForApi(locale);
   const hasQuery = path.includes("?");
   return `${path}${hasQuery ? "&" : "?"}locale=${apiLocale}`;
+};
+
+// Helper function to check if data is empty (works for both arrays and objects)
+const hasData = (data: unknown): boolean => {
+  if (!data) return false;
+  if (Array.isArray(data)) return data.length > 0;
+  if (typeof data === "object") {
+    return Object.keys(data as Record<string, unknown>).length > 0;
+  }
+  return true;
 };
 
 export async function getData(
@@ -48,53 +66,51 @@ export async function getData(
       },
     });
 
-    const jsonData = await response.json();
+    const jsonData = response.ok ? await response.json() : { data: [] };
 
-    // If we got data or it's successful, return it
-    if (response.ok) {
+    // Return immediately if we got non-empty data (or if fallback is disabled and request succeeded)
+    if (response.ok && (hasData(jsonData.data) || !allowFallback)) {
       return jsonData;
     }
 
-    // Helper function to check if data is empty (works for both arrays and objects)
-    const hasData = (data: unknown): boolean => {
-      if (!data) return false;
-      if (Array.isArray(data)) return data.length > 0;
-      if (typeof data === 'object') return Object.keys(data as Record<string, unknown>).length > 0;
-      return true;
-    };
+    // If the locale-specific resource is missing (404) or returned empty data, try other locales
+    if ((response.status === 404 || !hasData(jsonData.data)) && allowFallback) {
+      // Prioritize defaultLocale first, then any remaining supported locales
+      const fallbackLocales = [
+        ...(locale !== defaultLocale ? [defaultLocale] : []),
+        ...supportedLocales.filter((l) => l !== locale && l !== defaultLocale),
+      ];
 
-    // If the locale-specific resource is missing (404) or we got empty data, try fallback
-    if ((response.status === 404 || !hasData(jsonData.data)) && locale !== defaultLocale && allowFallback) {
-      // When falling back, use the API mapped locale of the default locale
-      const fallbackApiLocale = mapLocaleForApi(defaultLocale);
-      const hasQuery = path.includes("?");
-      const fallbackUrl = `${API_URL}${path}${hasQuery ? "&" : "?"}locale=${fallbackApiLocale}`;
-      
-      const fallbackResponse = await fetch(fallbackUrl, {
-        ...options?.init,
-        next: {
-          revalidate: options?.init?.next?.revalidate ?? 3600,
-          tags: options?.init?.next?.tags,
-        },
-      });
+      for (const fallbackLocale of fallbackLocales) {
+        const fallbackApiLocale = mapLocaleForApi(fallbackLocale);
+        const fallbackUrl = API_URL + appendLocale(path, fallbackLocale);
 
-      if (fallbackResponse.ok) {
-        const fallbackData = await fallbackResponse.json();
-        if (hasData(fallbackData.data)) {
-          const key = `${path}|${locale}`;
-          if (!loggedFallbacks.has(key)) {
-            loggedFallbacks.add(key);
-            console.warn(
-              `API fallback: ${url} returned no data, served default locale (${fallbackApiLocale})`
-            );
+        const fallbackResponse = await fetch(fallbackUrl, {
+          ...options?.init,
+          next: {
+            revalidate: options?.init?.next?.revalidate ?? 3600,
+            tags: [
+              ...(options?.init?.next?.tags || []),
+              `locale-${fallbackApiLocale}`,
+            ],
+          },
+        });
+
+        if (fallbackResponse.ok) {
+          const fallbackData = await fallbackResponse.json();
+          if (hasData(fallbackData.data)) {
+            const key = `${path}|${locale}->${fallbackLocale}`;
+            if (!loggedFallbacks.has(key)) {
+              loggedFallbacks.add(key);
+              console.warn(
+                `API fallback: ${url} returned no data, served ${fallbackApiLocale} locale`
+              );
+            }
+            return fallbackData;
           }
-          return fallbackData;
         }
       }
 
-      console.error(
-        `API Error: ${fallbackUrl} returned ${fallbackResponse.status} after fallback`
-      );
       return { data: [] };
     }
 
