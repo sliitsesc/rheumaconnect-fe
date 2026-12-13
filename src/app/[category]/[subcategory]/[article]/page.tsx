@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from "@/config/endpoints";
-import { getData } from "@/lib/helpers/dataFetchHelper";
+import { getData, isFallbackLocale } from "@/lib/helpers/dataFetchHelper";
 import { getImageUrl, getFileUrl } from "@/lib/utils/imageUtils";
 import { ApiResponse, Article } from "@/types/CommonTypes";
 import { getLocale } from "@/lib/utils/localeUtils";
@@ -18,8 +18,8 @@ export default async function Page({
   const locale = await getLocale();
 
   const response: ApiResponse<Article> = await getData(
-    `${API_ENDPOINTS.ARTICLES}?filters[slug][$eq]=${article}&populate=pdf&populate=thumbnailImage`,
-    { locale, allowFallback: false },
+    `${API_ENDPOINTS.ARTICLES}?filters[slug][$eqi]=${encodeURIComponent(article)}&populate=pdf&populate=thumbnailImage`,
+    { locale, allowFallback: true },
   );
 
   // If no article found, show 404
@@ -27,8 +27,17 @@ export default async function Page({
     notFound();
   }
 
-  const [{ title, publishedAt, description, thumbnailImage, pdf }] =
-    response.data;
+  const [
+    {
+      title,
+      publishedAt,
+      description,
+      thumbnailImage,
+      pdf,
+      locale: articleLocale,
+    },
+  ] = response.data;
+  const isFallback = isFallbackLocale(locale, articleLocale);
 
   const publishedDate = publishedAt
     ? new Date(publishedAt).toLocaleDateString("en-US", {
@@ -62,6 +71,16 @@ export default async function Page({
             <li className="text-gray-800 font-semibold">{title}</li>
           </ul>
         </div>
+
+        {/* Fallback Locale Notice */}
+        {isFallback && (
+          <div
+            role="status"
+            className="w-full mb-6 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"
+          >
+            {getMessage(locale, "article.fallbackNotice")}
+          </div>
+        )}
 
         {/* Article Header Section */}
         <h1 className="text-4xl font-bold text-gray-800 mb-4 text-left">
